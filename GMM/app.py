@@ -8,6 +8,7 @@ import numpy as np
 import seaborn as sns
 import matplotlib.pyplot as plt
 
+from sklearn.datasets import load_wine
 from sklearn.preprocessing import StandardScaler
 from sklearn.mixture import GaussianMixture
 
@@ -96,32 +97,30 @@ st.markdown("""
 </div>
 
 <div class='subtitle'>
-Probabilistic Clustering on Mall Customers Dataset
+Probabilistic Clustering on the Scikit-Learn Wine Dataset
 </div>
 <br>
 """, unsafe_allow_html=True)
 
 # =========================================================
-# AUTOMATIC DATA LOADING (Mall Customers)
+# IN-BUILT DATASET LOADING (Wine Dataset)
 # =========================================================
 
 @st.cache_data
-def load_mall_data():
-    # URL to the standard Mall Customers dataset
-    url = "Mall_Customers.csv"
-    df_loaded = pd.read_csv(url)
-    # Rename columns slightly for cleaner visualizations
-    df_loaded.rename(columns={
-        'Annual Income (k$)': 'Annual Income',
-        'Spending Score (1-100)': 'Spending Score'
-    }, inplace=True)
-    return df_loaded
+def load_built_in_wine():
+    # Load from sklearn
+    wine_data = load_wine()
+    df_wine = pd.DataFrame(data=wine_data.data, columns=wine_data.feature_names)
+    
+    # Capitalize and clean column names for display clarity
+    df_wine.columns = [col.replace('_', ' ').title() for col in df_wine.columns]
+    return df_wine
 
 try:
-    df = load_mall_data()
-    st.success("Mall Customers Dataset Loaded Successfully!")
+    df = load_built_in_wine()
+    st.success("🍷 In-built Scikit-Learn Wine Dataset Loaded Successfully!")
 except Exception as e:
-    st.error(f"Error loading data from source: {e}")
+    st.error(f"Error loading built-in data: {e}")
     st.stop()
 
 # =====================================================
@@ -131,10 +130,10 @@ except Exception as e:
 col1, col2, col3, col4 = st.columns(4)
 
 metrics = [
-    ("Rows", df.shape[0]),
-    ("Columns", df.shape[1]),
+    ("Rows (Samples)", df.shape[0]),
+    ("Columns (Total)", df.shape[1]),
     ("Missing Values", df.isnull().sum().sum()),
-    ("Features", len(df.columns))
+    ("Numeric Features", len(df.columns))
 ]
 
 for col, (title, value) in zip([col1, col2, col3, col4], metrics):
@@ -158,7 +157,6 @@ st.dataframe(df.head())
 # =====================================================
 
 st.header("📊 Dataset Information")
-# Converting types to dataframe for clean rendering in Streamlit
 dtype_df = pd.DataFrame(df.dtypes, columns=["Data Type"]).astype(str)
 st.dataframe(dtype_df)
 
@@ -189,13 +187,14 @@ numeric_cols = df.select_dtypes(include=np.number).columns.tolist()
 
 st.header("🔥 Correlation Heatmap")
 
-fig1, ax1 = plt.subplots(figsize=(10, 6))
+fig1, ax1 = plt.subplots(figsize=(12, 8))
 sns.heatmap(
     df[numeric_cols].corr(),
     annot=True,
     cmap="coolwarm",
     ax=ax1,
-    fmt=".2f"
+    fmt=".2f",
+    annot_kws={"size": 8}
 )
 st.pyplot(fig1)
 
@@ -208,7 +207,7 @@ st.header("📉 Histogram Analysis")
 hist_col = st.selectbox(
     "Select Column to View Distribution",
     numeric_cols,
-    index=min(2, len(numeric_cols)-1)  # Defaults to Annual Income if available
+    index=0  # Defaults to Alcohol
 )
 
 fig2, ax2 = plt.subplots(figsize=(8, 4))
@@ -226,13 +225,13 @@ st.pyplot(fig2)
 
 st.header("🎯 Feature Selection for GMM")
 
-# Provide smart defaults optimized for Mall Customer clustering
-default_features = [col for col in ['Annual Income', 'Spending Score'] if col in numeric_cols]
+# Pre-select two highly uncorrelated or interesting features for clustering layout
+default_features = [col for col in ['Alcohol', 'Malic Acid'] if col in numeric_cols]
 if len(default_features) < 2:
     default_features = numeric_cols[:2]
 
 features = st.multiselect(
-    "Select Features for Clustering (Pick 2 for a 2D Scatter Plot)",
+    "Select Features for Clustering (Pick exactly 2 for a 2D Scatter Plot)",
     numeric_cols,
     default=default_features
 )
@@ -257,7 +256,7 @@ if len(features) >= 2:
 
     n_components = st.sidebar.slider(
         "Number of Components (Clusters)",
-        2, 10, 5  # 5 is optimal for Mall Customers
+        2, 10, 3  # The actual wine dataset has 3 native target classes
     )
 
     covariance_type = st.sidebar.selectbox(
@@ -278,7 +277,6 @@ if len(features) >= 2:
     clusters = model.fit_predict(X_scaled)
     probabilities = model.predict_proba(X_scaled)
 
-    # Append results to a display copy so we don't mutate original globally cached data unexpectedly
     df_clustered = df.copy()
     df_clustered["Cluster"] = clusters
 
@@ -312,7 +310,7 @@ if len(features) >= 2:
         ax=ax3,
         palette="Purples"
     )
-    ax3.set_title("Number of Customers assigned to each Cluster")
+    ax3.set_title("Number of Wine Samples assigned to each Cluster")
     st.pyplot(fig3)
 
     # =================================================
@@ -335,7 +333,6 @@ if len(features) >= 2:
         ax4.set_ylabel(features[1])
         ax4.set_title(f"GMM Clusters Map ({features[0]} vs {features[1]})")
         
-        # Add colorbar legend
         legend = ax4.legend(*scatter.legend_elements(), title="Clusters")
         ax4.add_artist(legend)
         
@@ -350,11 +347,11 @@ if len(features) >= 2:
     csv = df_clustered.to_csv(index=False).encode("utf-8")
 
     st.download_button(
-        label="📥 Download Clustered Customer Profiles",
+        label="📥 Download Clustered Wine Profiles",
         data=csv,
-        file_name="mall_customers_gmm_segments.csv",
+        file_name="wine_gmm_segments.csv",
         mime="text/csv"
     )
 
 else:
-    st.warning("Please select at least 2 numeric features to calculate clusters.")
+    st.warning("Please select at least 2 features to calculate clusters.")
